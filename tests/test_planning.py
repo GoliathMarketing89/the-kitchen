@@ -67,6 +67,28 @@ class PlanningTests(unittest.TestCase):
         self.assertEqual(result["ingredient_cost"], 6)
         self.assertEqual(result["cost_per_serving"], result["ingredient_cost"])
 
+    def test_recipe_book_passes_cups_through_for_ingredients(self):
+        self.write_json(self.recipes_path, {"recipes": [
+            {
+                "name": "Focaccia",
+                "servings": 12,
+                "price": 300,
+                "ingredients": [
+                    {"item": "all-purpose flour", "qty": 600, "unit": "g", "unit_cost": 0.033, "cups": "5 cups"},
+                    {"item": "water", "qty": 300, "unit": "g", "unit_cost": 0, "cups": "1¼ cups"},
+                    {"item": "salt", "qty": 18, "unit": "g", "unit_cost": 0.05},
+                ],
+            },
+        ]})
+
+        result = planning.recipe_book()
+
+        self.assertEqual(result[0]["ingredients"], [
+            {"item": "all-purpose flour", "qty": 600, "unit": "g", "unit_cost": 0.033, "cups": "5 cups"},
+            {"item": "water", "qty": 300, "unit": "g", "unit_cost": 0, "cups": "1¼ cups"},
+            {"item": "salt", "qty": 18, "unit": "g", "unit_cost": 0.05, "cups": ""},
+        ])
+
     def test_shopping_list_aggregates_matching_dishes_with_same_unit(self):
         self.write_json(self.menu_path, {"sections": [
             {"id": "bakery", "items": [{"name": "Sample Loaf"}, {"name": "Tea"}]},

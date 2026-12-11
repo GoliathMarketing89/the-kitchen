@@ -91,18 +91,20 @@
     if (!micSupported || recognition) return;
     recognition = new SpeechRec();
     const recordingGeneration = generation;
-    recognition.continuous = false;
-    recognition.interimResults = false;
+    // Keep listening through pauses instead of stopping at the first one.
+    recognition.continuous = true;
+    // Show the words live as she speaks, not only at the end.
+    recognition.interimResults = true;
     recognition.lang = "en-US";
 
     recognition.onresult = (e) => {
       if (!authed || recordingGeneration !== generation) return;
-      recogActive = false;
-      setMicState(false);
-      const transcript = Array.from(e.results)
-        .map((r) => r[0].transcript)
-        .join(" ")
-        .trim();
+      // Accumulate every segment (final + interim) into one live transcript.
+      let transcript = "";
+      for (let i = 0; i < e.results.length; i++) {
+        transcript += e.results[i][0].transcript;
+      }
+      transcript = transcript.trim();
       if (transcript) {
         input.value = transcript;
         autoGrow();
@@ -112,9 +114,9 @@
     };
     recognition.onerror = (e) => {
       if (!authed || recordingGeneration !== generation) return;
+      if (e.error === "aborted") return;
       recogActive = false;
       setMicState(false);
-      if (e.error === "aborted") return;
       const message = e.error === "not-allowed" || e.error === "service-not-allowed"
         ? "Microphone access was denied. Allow it in your browser settings, or type your message."
         : e.error === "no-speech"
@@ -124,8 +126,14 @@
     };
     recognition.onend = () => {
       if (!authed || recordingGeneration !== generation) return;
-      recogActive = false;
-      setMicState(false);
+      // If the owner didn't tap stop, the recognizer ended on its own
+      // (a long pause, or a browser that ignores `continuous`). Restart
+      // so she can keep talking without re-tapping the mic.
+      if (recogActive) {
+        try { recognition.start(); } catch (err) { recogActive = false; setMicState(false); }
+      } else {
+        setMicState(false);
+      }
     };
   }
 
@@ -562,35 +570,79 @@
   });
 
   async function loadRecipes() {
-    const sequence = ++requestSequence.recipes;
-    const el = $("recipes-list");
-    el.innerHTML = '<div class="empty-note">Loading…</div>';
-    const started = generation;
-    try {
-      const r = await apiFetch("/api/recipes");
-      const d = await r.json();
-      if (started !== generation || !authed || sequence !== requestSequence.recipes) return;
-      if (!d.ok) throw new Error("bad response");
-      const recs = d.recipes || [];
-      if (!recs.length) {
-        el.innerHTML = '<div class="empty-note">No recipes returned. If you expected recipes, check the records.</div>';
-        return;
+      const sequence = ++requestSequence.recipes;
+      const el = $("recipes-list");
+      el.innerHTML = '<div class="empty-note">Loading…</div>';
+      const started = generation;
+      try {
+        const r = await apiFetch("/api/recipe-book");
+        const d = await r.json();
+        if (started !== generation || !authed || sequence !== requestSequence.recipes) return;
+        if (!d.ok) throw new Error("bad response");
+        const recs = d.recipes || [];
+        if (!recs.length) {
+          el.innerHTML = '<div class="empty-note">No recipes returned. If you expected recipes, check the records.</div>';
+          return;
+        }
+        el.innerHTML = "";
+        recs.forEach((rc) => {
+          const card = document.createElement("div");
+          card.className = "recipe-card";
+          const head = document.createElement("button");
+          head.type = "button";
+          head.className = "recipe-head";
+          head.setAttribute("aria-expanded", "false");
+          head.innerHTML =
+            '<span class="recipe-name">' + esc(rc.name) + '</span>' +
+            '<span class="recipe-head-right"><span class="val">' + price(rc.price) + '</span>' +
+            '<span class="recipe-chev" aria-hidden="true">▸</span></span>';
+          const body = document.createElement("div");
+          body.className = "recipe-body";
+          body.hidden = true;
+          let html = "";
+          html += '<div class="recipe-meta">Serves ' + esc(rc.servings) +
+            ' · Ingredient cost ' + ingredientCost(rc.ingredient_cost) +
+            ' · Cost per serving ' + money(rc.cost_per_serving) + '</div>';
+          if (rc.ingredients && rc.ingredients.length) {
+            html += '<div class="recipe-subhead">Ingredients</div><ul class="recipe-ingredients">';
+            rc.ingredients.forEach((ing) => {
+              const qty = (typeof ing.qty === "number" && Number.isFinite(ing.qty)) ? ing.qty : 0;
+              const unit = ing.unit ? " " + esc(ing.unit) : "";
+              const cups = (typeof ing.cups === "string" && ing.cups) ? " · " + esc(ing.cups) : "";
+              const cost = (typeof ing.unit_cost === "number" && Number.isFinite(ing.unit_cost) && ing.unit_cost > 0)
+                ? " (" + money(ing.unit_cost) + "/" + esc(ing.unit || "unit") + ")" : "";
+              html += '<li>' + esc(ing.item) + ' — ' + qty + unit + cups + cost + '</li>';
+            });
+            html += '</ul>';
+          }
+          if (rc.method && String(rc.method).trim()) {
+            html += '<div class="recipe-subhead">Method</div><p class="recipe-method">' + esc(rc.method) + '</p>';
+          } else {
+            html += '<p class="recipe-method empty-note">No method saved yet. Ask the manager to add the steps.</p>';
+          }
+          html += '<div class="recipe-costs">';
+          if (rc.underpriced) {
+            html += '<span class="d-warn">Underpriced — suggested ' + money(rc.suggested_price) + '</span>';
+          } else if (rc.margin_pct > 0) {
+            html += '<span class="d-good">Margin ' + rc.margin_pct + '%</span>';
+          }
+          html += '</div>';
+          body.innerHTML = html;
+          head.addEventListener("click", () => {
+            const open = head.getAttribute("aria-expanded") === "true";
+            head.setAttribute("aria-expanded", open ? "false" : "true");
+            body.hidden = open;
+            head.querySelector(".recipe-chev").textContent = open ? "▸" : "▾";
+          });
+          card.appendChild(head);
+          card.appendChild(body);
+          el.appendChild(card);
+        });
+      } catch (e) {
+        if (started !== generation || !authed || sequence !== requestSequence.recipes) return;
+        el.innerHTML = '<div class="empty-note">' + (navigator.onLine === false ? 'You are offline. Reconnect, then tap Refresh.' : 'Couldn\u2019t load recipes. Tap Refresh to try again.') + '</div>';
       }
-      el.innerHTML = "";
-      recs.forEach((rc) => {
-        const row = document.createElement("div");
-        row.className = "data-row";
-        row.innerHTML =
-          '<div class="d-main">' + esc(rc.name) + '</div>' +
-          '<div class="d-right"><div class="val">' + price(rc.price) + '</div>' +
-          '<div class="d-sub">Estimated ingredients: ' + ingredientCost(rc.ingredient_cost) + '</div></div>';
-        el.appendChild(row);
-      });
-    } catch (e) {
-      if (started !== generation || !authed || sequence !== requestSequence.recipes) return;
-      el.innerHTML = '<div class="empty-note">' + (navigator.onLine === false ? 'You are offline. Reconnect, then tap Refresh.' : 'Couldn\u2019t load recipes. Tap Refresh to try again.') + '</div>';
     }
-  }
 
   async function loadShopping() {
     const sequence = ++requestSequence.shopping;

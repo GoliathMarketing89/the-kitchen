@@ -209,10 +209,33 @@ def estimate_cost(tokens_in, tokens_out):
 def extract_reply(raw):
     """Pull the agent's reply out of Hermes terminal output.
 
-    The reply lives inside the box drawn with '╭─ ☤ Hermes ─...╮' and
-    '╰─...╯'. We take the text between those markers and strip the box
-    borders. Falls back to the raw text if the markers aren't found.
+    Two formats, newest first:
+    - New: blocks delimited by '────' separator lines; the LAST block whose
+      header line is '☤ Hermes' is the reply. Everything before it (the
+      echoed 'Query: ...' line, the model's thinking) is dropped.
+    - Old: the box drawn with '╭─ ☤ Hermes ─...╮' and '╰─...╯'.
+    Falls back to the raw text if neither format is found.
     """
+    # New format: ────-delimited blocks; take the last block with a ☤ Hermes header.
+    blocks = []
+    current = []
+    for ln in raw.splitlines():
+        s = ln.strip()
+        if s and set(s) == {"─"}:
+            if current:
+                blocks.append(current)
+                current = []
+        else:
+            current.append(s)
+    if current:
+        blocks.append(current)
+    for block in reversed(blocks):
+        header = next((i for i, l in enumerate(block) if l.startswith("☤ Hermes")), None)
+        if header is not None:
+            body = [l for l in block[header + 1:] if l]
+            if body:
+                return "\n".join(body).strip()
+    # Old format: box-drawing markers.
     if "╭─" in raw and "╰─" in raw:
         # Take the LAST reply box — the agent's final answer, not interim thoughts.
         start = raw.rfind("╭─")
@@ -429,6 +452,11 @@ async def status():
 @app.get("/api/recipes")
 async def api_recipes():
     return JSONResponse({"ok": True, "recipes": planning.recipe_costs()})
+
+
+@app.get("/api/recipe-book")
+async def api_recipe_book():
+    return JSONResponse({"ok": True, "recipes": planning.recipe_book()})
 
 
 @app.get("/api/shopping-list")

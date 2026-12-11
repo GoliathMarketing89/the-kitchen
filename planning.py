@@ -73,6 +73,36 @@ def recipe_costs():
     return [recipe_cost(r) for r in load_recipes().get("recipes", [])]
 
 
+def recipe_book():
+    """Full recipe details for the recipe book view: ingredients, method,
+    and cost breakdown. Returns a list of dicts, one per recipe."""
+    out = []
+    for r in load_recipes().get("recipes", []):
+        cost = recipe_cost(r)
+        out.append({
+            "name": r.get("name", ""),
+            "servings": cost["servings"],
+            "price": cost["price"],
+            "ingredient_cost": cost["ingredient_cost"],
+            "cost_per_serving": cost["cost_per_serving"],
+            "margin_pct": cost["margin_pct"],
+            "suggested_price": cost["suggested_price"],
+            "underpriced": cost["underpriced"],
+            "ingredients": [
+                {
+                    "item": i.get("item", ""),
+                    "qty": i.get("qty", 0),
+                    "unit": i.get("unit", ""),
+                    "unit_cost": i.get("unit_cost", 0),
+                    "cups": i.get("cups", ""),
+                }
+                for i in r.get("ingredients", [])
+            ],
+            "method": r.get("method") or "",
+        })
+    return out
+
+
 def find_recipe(name):
     name_l = (name or "").strip().lower()
     for r in load_recipes().get("recipes", []):
