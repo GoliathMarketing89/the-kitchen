@@ -34,6 +34,19 @@
       ]
     },
     {
+      "name": "Focaccia Tray",
+      "servings": 12,
+      "price": 300,
+      "ingredients": [
+        { "item": "all-purpose flour", "qty": 0.6, "unit": "kg", "unit_cost": 33 },
+        { "item": "water", "qty": 1.25, "unit": "cup", "unit_cost": 0 },
+        { "item": "salt", "qty": 1, "unit": "tbsp", "unit_cost": 0.9 },
+        { "item": "instant yeast", "qty": 1, "unit": "tsp", "unit_cost": 2 },
+        { "item": "honey", "qty": 1, "unit": "tbsp", "unit_cost": 4 },
+        { "item": "olive oil", "qty": 4, "unit": "tbsp", "unit_cost": 5.25 }
+      ]
+    },
+    {
       "name": "Bolognese Tray",
       "servings": 6,
       "price": 0,
