@@ -134,7 +134,9 @@ def render():
     </header>
     {f'<div class="pickup">{pickup}</div>' if pickup else ''}
     {section_html}
-    <footer>Made with love. Questions? Just message.</footer>
+    <footer>Made with love. Questions? Just message.<br>
+      <a href="https://manager.freshlymade.net/" style="display:inline-block;padding:14px;color:#20573e;font-size:1rem">Kitchen sign-in</a>
+    </footer>
   </div>
 </body>
 </html>"""
